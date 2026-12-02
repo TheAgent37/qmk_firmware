@@ -3,3 +3,4 @@ RGBLIGHT_DRIVER = custom
 include keyboards/royalkludge/r87pro_us_usb/rgb_record/rgb_record.mk
 include keyboards/royalkludge/r87pro_us_usb/wls/wls.mk
 include keyboards/royalkludge/linker/wireless/wireless.mk
+SRC += vialrgb.c

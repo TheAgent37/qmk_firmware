@@ -5,6 +5,7 @@
 #include "wls/wls.h"
 #include "rgb_record/rgb_record.h"
 #include "rgb_record/rgb_rgblight.h"
+#include "dynamic_keymap.h"
 
 #ifdef WIRELESS_ENABLE
 #    include "wireless.h"
@@ -23,6 +24,7 @@ typedef union {
         uint8_t sleep_timeout : 3;
         uint8_t rgb_ligth_mode : 4;
         uint8_t last_btdevs : 3;
+        uint8_t socd_on : 1; // Snap Tap on flag (0 = off, default)
         uint8_t record_last_mode;
     };
 } confinfo_t;
@@ -251,6 +253,7 @@ void eeconfig_confinfo_default(void) {
     confinfo.hs_rgb_tog_flag  = true;
     confinfo.sleep_timeout    = 7;
     confinfo.DEB_flag         = true;
+    confinfo.socd_on          = false;
     confinfo.devs             = wireless_get_current_devs();
 
     eeconfig_init_user_datablock();
@@ -262,7 +265,7 @@ void eeconfig_confinfo_default(void) {
 #endif
 
 #ifdef RGBLIGHT_ENABLE
-    rgblight_mode(buff[0]);
+    rgblight_mode(RGBLIGHT_MODE_STATIC_LIGHT);
 #endif
 }
 
@@ -665,6 +668,62 @@ void im_rgblight_increase(void) {
     } 
 }
 
+/* Macro repeat: toggle (TGM_x) and hold (HDM_x) for VIA macros 0-3 */
+static deferred_token mr_token = INVALID_DEFERRED_TOKEN;
+static uint8_t        mr_id    = 0;
+
+static uint32_t mr_callback(uint32_t trigger_time, void *cb_arg) {
+    dynamic_keymap_macro_send(mr_id);
+    return 30; // ms between repeats
+}
+
+static void mr_stop(void) {
+    if (mr_token != INVALID_DEFERRED_TOKEN) {
+        cancel_deferred_exec(mr_token);
+        mr_token = INVALID_DEFERRED_TOKEN;
+    }
+}
+
+static void mr_start(uint8_t id) {
+    mr_stop();
+    mr_id    = id;
+    mr_token = defer_exec(1, mr_callback, NULL);
+}
+
+/* Snap Tap style SOCD cleaning: last pressed key wins (A/D and W/S) */
+typedef struct {
+    uint16_t keys[2];
+    bool     held[2];
+} socd_pair_t;
+
+static bool        socd_enabled = false;
+static bool        socd_flash_on    = false; // WASD white flash feedback on toggle
+static uint8_t     socd_flash_n     = 1;
+static uint32_t    socd_flash_timer = 0;
+static socd_pair_t socd_h       = {{KC_A, KC_D}, {false, false}};
+static socd_pair_t socd_v       = {{KC_W, KC_S}, {false, false}};
+
+static bool socd_process(uint16_t keycode, keyrecord_t *record, socd_pair_t *s) {
+    socd_enabled = confinfo.socd_on;
+    if (!socd_enabled || (keycode != s->keys[0] && keycode != s->keys[1])) {
+        return true;
+    }
+    uint8_t i = (keycode == s->keys[1]);
+    uint8_t o = i ^ 1;
+    s->held[i] = record->event.pressed;
+    if (!s->held[o]) {
+        return true; // no opposing key held, normal handling
+    }
+    if (record->event.pressed) {
+        unregister_code(s->keys[o]);
+        register_code(s->keys[i]);
+    } else {
+        unregister_code(s->keys[i]);
+        register_code(s->keys[o]);
+    }
+    return false;
+}
+
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 
     if (process_record_user(keycode, record) != true) {
@@ -677,13 +736,48 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
     }
 #endif
 
+    if (!socd_process(keycode, record, &socd_h) || !socd_process(keycode, record, &socd_v)) {
+        return false;
+    }
+
     switch (keycode) {
         case QK_BOOT: {
             if (record->event.pressed) {
                 dprintf("into boot!!!\r\n");
-                eeconfig_disable();
                 bootloader_jump();
             }
+        } break;
+        case SOCD_TG: {
+            if (record->event.pressed) {
+                socd_enabled = !socd_enabled;
+                confinfo.socd_on = socd_enabled;
+                eeconfig_confinfo_update();
+                socd_h.held[0] = socd_h.held[1] = false;
+                socd_v.held[0] = socd_v.held[1] = false;
+                socd_flash_n     = socd_enabled ? 1 : 2; // on: 1 flash, off: 2 flashes
+                socd_flash_timer = timer_read32();
+                socd_flash_on    = true;
+            }
+            return false;
+        } break;
+        case TGM_1 ... TGM_4: {
+            if (record->event.pressed) {
+                uint8_t id = keycode - TGM_1;
+                if (mr_token != INVALID_DEFERRED_TOKEN && mr_id == id) {
+                    mr_stop();
+                } else {
+                    mr_start(id);
+                }
+            }
+            return false;
+        } break;
+        case HDM_1 ... HDM_4: {
+            if (record->event.pressed) {
+                mr_start(keycode - HDM_1);
+            } else {
+                mr_stop();
+            }
+            return false;
         } break;
         case DEB_TOG:{ 
             if (record->event.pressed) {
@@ -1183,7 +1277,7 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
             writePin(LED_WIN_PIN, !LED_PIN_ON_STATE);
     }
     
-    if (rgb_matrix_indicators_advanced_rgblight(led_min, led_max) != true) {
+    if (rgb_matrix_get_mode() != RGB_MATRIX_CUSTOM_VIALRGB_DIRECT && rgb_matrix_indicators_advanced_rgblight(led_min, led_max) != true) {
 
         return false;
     }
@@ -1193,6 +1287,21 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         // rgb_matrix_wls_indicator();
     }
 #endif
+
+    if (socd_flash_on) {
+        uint32_t t = timer_elapsed32(socd_flash_timer);
+        if (t >= (uint32_t)socd_flash_n * 300) {
+            socd_flash_on = false;
+        } else if ((t % 300) < 150) {
+            static const uint8_t wasd[4][2] = {{2, 2}, {3, 1}, {3, 2}, {3, 3}}; // W A S D matrix positions
+            for (uint8_t k = 0; k < 4; k++) {
+                uint8_t led = g_led_config.matrix_co[wasd[k][0]][wasd[k][1]];
+                if (led >= led_min && led < led_max) {
+                    rgb_matrix_set_color(led, 0xFF, 0xFF, 0xFF);
+                }
+            }
+        }
+    }
 
     rgb_matrix_blink_task(led_min, led_max);
     query();

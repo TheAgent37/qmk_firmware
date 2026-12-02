@@ -358,6 +358,7 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
     }
 }
 
+extern bool vialrgb_command(uint8_t *data, uint8_t length);
 bool via_command_kb(uint8_t *data, uint8_t length) {
     
     hs_rgb_blink_set_timer(timer_read32());
@@ -369,6 +370,9 @@ bool via_command_kb(uint8_t *data, uint8_t length) {
     uint8_t *command_id = &(data[0]);
     if (*command_id == id_eeprom_reset) {
         hs_reset_settings();
+    }
+    if (vialrgb_command(data, length)) {
+        return true;
     }
     return false;
 }

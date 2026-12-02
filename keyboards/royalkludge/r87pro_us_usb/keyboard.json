@@ -17,7 +17,7 @@
     },
     "encoder": {
         "rotary": [
-            {"pin_a": "B7", "pin_b": "B6"}
+            {"pin_a": "B6", "pin_b": "B7"}
         ]
     },
     "features": {
@@ -47,6 +47,14 @@
         {
             "key": "KC_USB"
         },
+        {"key": "TGM_1"},
+        {"key": "TGM_2"},
+        {"key": "TGM_3"},
+        {"key": "TGM_4"},
+        {"key": "HDM_1"},
+        {"key": "HDM_2"},
+        {"key": "HDM_3"},
+        {"key": "HDM_4"},
         {
             "key": "RP_P0"
         },
@@ -70,10 +78,13 @@
         },
         {
             "key": "KC_TEST"
+        },
+        {
+            "key": "SOCD_TG"
         }
     ],
     "dynamic_keymap": {
-        "layer_count": 5
+        "layer_count": 2
     },
     "matrix_pins": {
         "cols": ["C0", "C1", "C2", "C3", "A6", "B10", "B11", "B12", "B13", "B14", "A10", "C6", "C7", "C8", "C9", "A8", "C4"],
@@ -255,9 +266,11 @@
         "val_steps": 18,
         "speed_steps": 40,
         "default": {
-            "animation": "cycle_left_right",
-            "val" :54,
-            "speed" :215
+            "animation": "solid_color",
+            "hue": 14,
+            "sat": 255,
+            "val": 54,
+            "speed": 215
         },
         "sleep": true
     },
@@ -275,7 +288,9 @@
             "twinkle": true
         },
         "default": {
-            "animation": "rainbow_swirl",
+            "animation": "static_light",
+            "hue": 14,
+            "sat": 255,
             "val": 60
         }
     },
@@ -312,7 +327,6 @@
                 {"matrix": [0, 14], "x":14, "y":0.25}, 
                 {"matrix": [0, 15], "x":15, "y":0.25}, 
                 {"matrix": [0, 16], "x":16, "y":0.25}, 
-                {"matrix": [3, 14], "x":17, "y":0.25}, 
                 {"matrix": [1, 0], "x":0, "y":1.25}, 
                 {"matrix": [1, 1], "x":1, "y":1.25}, 
                 {"matrix": [1, 2], "x":2, "y":1.25}, 
@@ -360,6 +374,7 @@
                 {"matrix": [3, 10], "x":10.75, "y":3}, 
                 {"matrix": [3, 11], "x":11.75, "y":3}, 
                 {"matrix": [3, 13], "x":12.75, "y":3, "w":2.25}, 
+                {"matrix": [3, 14], "x":17, "y":0.25}, 
                 {"matrix": [4, 0], "x":0, "y":4, "w":2.25}, 
                 {"matrix": [4, 1], "x":2.25, "y":4}, 
                 {"matrix": [4, 2], "x":3.25, "y":4}, 
